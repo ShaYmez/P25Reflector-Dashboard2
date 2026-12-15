@@ -148,9 +148,8 @@ function createConfigLines() {
                     continue; // Skip invalid integers
                 }
             } else {
-                // Sanitize string input - using htmlspecialchars for PHP 7.4+ compatibility
-                // (replaces deprecated FILTER_SANITIZE_STRING which was removed in PHP 8.1)
-                $sanitizedVal = htmlspecialchars($val, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                // Store the text as entered. The pages escape it when they render.
+                $sanitizedVal = str_replace(array("\r", "\n", "\0"), '', (string)$val);
             }
             
             // Handle checkboxes

@@ -332,7 +332,7 @@ function getCurrentlyTXing($logLines, $now = null) {
                         // Parse timestamp and check if it's recent. The window is from this latest data line.
                         $txUnix = logStampToUnix($timestamp);
                         if ($txUnix === false) {
-                            break;
+                            continue;
                         }
                         $diff = $now - $txUnix;
                         
@@ -531,6 +531,11 @@ function callsignForApi($callsign) {
         return substr($c, 0, 3) . "***";
     }
     return $c;
+}
+
+/** Undo one HTML encode from an older setup save, then the page escapes for output. */
+function plainConfigText($value) {
+    return html_entity_decode((string)$value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 }
 
 /** Escaped callsign for HTML, including the slashed-zero form. */

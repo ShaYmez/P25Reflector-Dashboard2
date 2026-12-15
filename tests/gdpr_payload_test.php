@@ -17,6 +17,7 @@ $lines = array(
     logLine($ts, 'Currently linked repeaters:'),
     logLine($ts, '    GATEWAY: 1.1.1.1:42000 2/60'),
     logLine($ts, 'Transmission from M0ABC at GATEWAY to TG 9999'),
+    "M: not-a-real-stamp Transmission from ZZ9ZZ at OTHER to TG 1\n",
 );
 
 $tx = getCurrentlyTXing($lines, $now);

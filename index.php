@@ -41,8 +41,8 @@ $diskInfo = getDiskInfo();
 
 // Version info
 define("VERSION", "2.0.4");
-$name = defined("DASHBOARD_NAME") ? DASHBOARD_NAME : "P25 Reflector Dashboard";
-$tagline = defined("DASHBOARD_TAGLINE") ? DASHBOARD_TAGLINE : "Modern Dashboard for Amateur Radio";
+$name = plainConfigText(defined("DASHBOARD_NAME") ? DASHBOARD_NAME : "P25 Reflector Dashboard");
+$tagline = plainConfigText(defined("DASHBOARD_TAGLINE") ? DASHBOARD_TAGLINE : "Modern Dashboard for Amateur Radio");
 $infoName = getConfigItem("Info", "Name", $configs);
 $pageTitle = $name . (!empty($infoName) ? " - ".$infoName : " - P25");
 $description = $name . (!empty($tagline) ? " — ".$tagline : "") . ". Live P25Reflector dashboard for amateur radio: linked gateways, last heard activity, and host system status.";
@@ -82,10 +82,10 @@ $txGateway = ($currentlyTXing !== null) ? $currentlyTXing['gateway'] : null;
             <div class="flex flex-col lg:flex-row items-center justify-between">
                 <div class="flex-1">
                     <h1 class="text-4xl font-bold mb-2 bg-clip-text text-transparent bg-gradient-to-r from-blue-200 to-purple-200">
-                        <?php echo htmlspecialchars(defined("DASHBOARD_NAME") ? DASHBOARD_NAME : "P25 Reflector Dashboard", ENT_QUOTES, 'UTF-8'); ?>
+                        <?php echo htmlspecialchars($name, ENT_QUOTES, 'UTF-8'); ?>
                     </h1>
                     <p class="text-lg text-white/80">
-                        <?php echo htmlspecialchars(defined("DASHBOARD_TAGLINE") ? DASHBOARD_TAGLINE : "Modern Dashboard for Amateur Radio", ENT_QUOTES, 'UTF-8'); ?>
+                        <?php echo htmlspecialchars($tagline, ENT_QUOTES, 'UTF-8'); ?>
                     </p>
                     <div class="mt-4 flex flex-wrap gap-4 text-sm">
                         <div class="flex items-center">
@@ -113,7 +113,7 @@ $txGateway = ($currentlyTXing !== null) ? $currentlyTXing['gateway'] : null;
                 if ($logoPath !== false) { 
                 ?>
                 <div class="mt-6 lg:mt-0">
-                    <img src="<?php echo htmlspecialchars($logoPath, ENT_QUOTES, 'UTF-8'); ?>" 
+                    <img src="<?php echo htmlspecialchars(plainConfigText($logoPath), ENT_QUOTES, 'UTF-8'); ?>" 
                          alt="Logo" 
                          class="max-w-xs h-32 object-contain rounded-xl shadow-glossy">
                 </div>
@@ -387,6 +387,7 @@ $txGateway = ($currentlyTXing !== null) ? $currentlyTXing['gateway'] : null;
         let lastTxState = <?php echo $currentlyTXing !== null ? 'true' : 'false'; ?>;
         const refreshMs = <?php echo (int)round($refreshSeconds * 1000); ?>;
         let refreshTimer = null;
+        let refreshInFlight = false;
 
         function fmtDuration(sec) {
             sec = Math.max(0, sec | 0);
@@ -401,6 +402,10 @@ $txGateway = ($currentlyTXing !== null) ? $currentlyTXing['gateway'] : null;
         }
 
         function updateDashboard() {
+            if (refreshInFlight) {
+                return;
+            }
+            refreshInFlight = true;
             fetch('api/dashboard_data.php')
                 .then(response => response.json())
                 .then(data => {
@@ -423,6 +428,7 @@ $txGateway = ($currentlyTXing !== null) ? $currentlyTXing['gateway'] : null;
                     console.error('Error fetching dashboard data:', error);
                 })
                 .finally(function() {
+                    refreshInFlight = false;
                     scheduleUpdate();
                 });
         }

@@ -336,8 +336,8 @@ function getCurrentlyTXing($logLines, $now = null) {
                         }
                         $diff = $now - $txUnix;
                         
-                        // Check if transmission is within timeout window
-                        if ($diff >= 0 && $diff <= $txTimeout) {
+                        // The window is this latest line. Allow a small clock skew so a stamp a few seconds ahead still counts.
+                        if ($diff >= -30 && $diff <= $txTimeout) {
                             // Found most recent transmission data - record details
                             $mostRecentTXIndex = $i;
                             $mostRecentTXTime = $txUnix;
@@ -427,7 +427,7 @@ function getCurrentlyTXing($logLines, $now = null) {
     }
     
     // Duration is still from the start of the transmission. The 180 second window is from the latest line.
-    $duration = $now - $transmissionStartUnix;
+    $duration = max(0, $now - $transmissionStartUnix);
     
     // Return the active transmission info with accurate duration
     $mostRecentTX = array(

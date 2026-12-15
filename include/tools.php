@@ -77,10 +77,10 @@ function checkSetup() {
 
 /**
  * Zone of the timestamps written in the reflector log.
- * LOG_TIMEZONE when set, otherwise the PHP default timezone (generated configs set that to UTC).
+ * LOG_TIMEZONE when set. Otherwise UTC, which is how these dashboards read logs before 2.0.4.
  */
 function logTimeZone() {
-    $name = date_default_timezone_get();
+    $name = 'UTC';
     if (defined('LOG_TIMEZONE') && is_string(LOG_TIMEZONE) && LOG_TIMEZONE !== '') {
         $name = LOG_TIMEZONE;
     }

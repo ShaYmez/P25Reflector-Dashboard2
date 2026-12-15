@@ -38,7 +38,7 @@ include "include/tools.php";
 include "include/functions.php"; // Include functions for getSupportedLogoFormats()
 
 function setupValue($name) {
-    return htmlspecialchars((string)constant($name), ENT_QUOTES, 'UTF-8');
+    return htmlspecialchars(plainConfigText(constant($name)), ENT_QUOTES, 'UTF-8');
 }
 
 function requestTimezone($key, $fallback) {

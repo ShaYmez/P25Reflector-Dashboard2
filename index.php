@@ -40,7 +40,7 @@ $sysInfo = getSystemInfo();
 $diskInfo = getDiskInfo();
 
 // Version info
-define("VERSION", "2.0.3");
+define("VERSION", "2.0.4");
 $name = defined("DASHBOARD_NAME") ? DASHBOARD_NAME : "P25 Reflector Dashboard";
 $tagline = defined("DASHBOARD_TAGLINE") ? DASHBOARD_TAGLINE : "Modern Dashboard for Amateur Radio";
 $infoName = getConfigItem("Info", "Name", $configs);
@@ -48,6 +48,11 @@ $pageTitle = $name . (!empty($infoName) ? " - ".$infoName : " - P25");
 $description = $name . (!empty($tagline) ? " — ".$tagline : "") . ". Live P25Reflector dashboard for amateur radio: linked gateways, last heard activity, and host system status.";
 $lastHeardFirst = defined("LAST_HEARD_FIRST") && LAST_HEARD_FIRST;
 $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
+$refreshSeconds = defined("LIVE_REFRESH_SECONDS") ? (float)LIVE_REFRESH_SECONDS : 2;
+if ($refreshSeconds < 1) {
+    $refreshSeconds = 1;
+}
+$txGateway = ($currentlyTXing !== null) ? $currentlyTXing['gateway'] : null;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -118,7 +123,7 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
 
         <!-- Currently TXing Alert -->
         <?php if ($currentlyTXing !== null) { ?>
-        <div id="tx-alert" class="card-glossy p-6 mb-8 border-2 border-red-500/50 animate-pulse">
+        <div id="tx-alert" class="card-glossy p-6 mb-8 border-2 border-red-500/50">
             <div class="flex items-center">
                 <div class="bg-red-500/30 p-4 rounded-xl mr-6">
                     <svg class="w-12 h-12 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -134,13 +139,12 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
                         <div>
                             <p class="text-white/60 text-sm uppercase tracking-wide">Callsign</p>
                             <p id="tx-callsign" class="text-2xl font-bold text-white mt-1">
-                                <?php 
-                                if (defined("SHOWQRZ") && SHOWQRZ && $currentlyTXing['source'] !== "??????????" && !is_numeric($currentlyTXing['source'])) {
-                                    echo '<a target="_blank" href="https://qrz.com/db/'.htmlspecialchars($currentlyTXing['source'], ENT_QUOTES, 'UTF-8').'" class="text-blue-300 hover:text-blue-200 underline">'.htmlspecialchars(str_replace("0","Ø",$currentlyTXing['source']), ENT_QUOTES, 'UTF-8').'</a>';
-                                } else if (defined("GDPR") && GDPR) {
-                                    echo htmlspecialchars(str_replace("0","Ø",substr($currentlyTXing['source'],0,3)."***"), ENT_QUOTES, 'UTF-8');
+                                <?php
+                                $txQrz = getQrzLink($currentlyTXing['source']);
+                                if ($txQrz !== null) {
+                                    echo '<a target="_blank" href="'.htmlspecialchars($txQrz, ENT_QUOTES, 'UTF-8').'" class="text-blue-300 hover:text-blue-200 underline">'.formatCallsignForDisplay($currentlyTXing['source']).'</a>';
                                 } else {
-                                    echo htmlspecialchars(str_replace("0","Ø",$currentlyTXing['source']), ENT_QUOTES, 'UTF-8');
+                                    echo formatCallsignForDisplay($currentlyTXing['source']);
                                 }
                                 ?>
                             </p>
@@ -151,17 +155,10 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
                         </div>
                         <div>
                             <p class="text-white/60 text-sm uppercase tracking-wide">Via Gateway</p>
-                            <p id="tx-gateway" class="text-2xl font-bold text-white mt-1">
-                                <?php 
-                                if (defined("GDPR") && GDPR) {
-                                    echo htmlspecialchars(str_replace("0","Ø",substr($currentlyTXing['gateway'],0,3)."***"), ENT_QUOTES, 'UTF-8');
-                                } else {
-                                    echo htmlspecialchars(str_replace("0","Ø",$currentlyTXing['gateway']), ENT_QUOTES, 'UTF-8');
-                                }
-                                ?>
-                            </p>
+                            <p id="tx-gateway" class="text-2xl font-bold text-white mt-1"><?php echo formatCallsignForDisplay($currentlyTXing['gateway']); ?></p>
                         </div>
                     </div>
+                    <p class="text-sm text-red-300 mt-4">On air <span class="tx-dur" data-sec="<?php echo (int)$currentlyTXing['duration']; ?>" data-at="<?php echo (int)round(microtime(true) * 1000); ?>"><?php echo formatDuration($currentlyTXing['duration']); ?></span></p>
                 </div>
             </div>
         </div>
@@ -257,13 +254,10 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
                             <?php
                             if (count($gateways) > 0) {
                                 foreach ($gateways as $gateway) {
-                                    echo "<tr>";
+                                    $onAir = gatewayIsOnAir($gateway['callsign'], $txGateway);
+                                    echo '<tr'.($onAir ? ' class="bg-red-500/10"' : '').'>';
                                     echo "<td>".htmlspecialchars(convertTimezone($gateway['timestamp']), ENT_QUOTES, 'UTF-8')."</td>";
-                                    if (defined("GDPR") && GDPR) {
-                                        echo "<td>".htmlspecialchars(str_replace("0","Ø",substr($gateway['callsign'],0,3)."***"), ENT_QUOTES, 'UTF-8')."</td>";
-                                    } else {
-                                        echo "<td>".htmlspecialchars(str_replace("0","Ø",$gateway['callsign']), ENT_QUOTES, 'UTF-8')."</td>";
-                                    }
+                                    echo "<td>".linkedCallsignDisplay($gateway['callsign'], $onAir)."</td>";
                                     echo "</tr>";
                                 }
                             } else {
@@ -336,31 +330,19 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
                     </thead>
                     <tbody id="last-heard-table-body">
                         <?php
-                        if (count($lastHeard) > 0) {
-                            foreach ($lastHeard as $heard) {
+                        $lastHeardShown = array_slice($lastHeard, 0, 20);
+                        if (count($lastHeardShown) > 0) {
+                            foreach ($lastHeardShown as $heard) {
                                 echo "<tr>";
                                 echo "<td>".htmlspecialchars($heard[0], ENT_QUOTES, 'UTF-8')."</td>";
-                                
-                                // Callsign with QRZ link if enabled
-                                if (defined("SHOWQRZ") && SHOWQRZ && $heard[1] !== "??????????" && !is_numeric($heard[1])) {
-                                    echo "<td><a target=\"_blank\" href=\"https://qrz.com/db/".htmlspecialchars($heard[1], ENT_QUOTES, 'UTF-8')."\" class=\"text-blue-400 hover:text-blue-300 underline\">".htmlspecialchars(str_replace("0","Ø",$heard[1]), ENT_QUOTES, 'UTF-8')."</a></td>";
+                                $heardQrz = getQrzLink($heard[1]);
+                                if ($heardQrz !== null) {
+                                    echo '<td><a target="_blank" href="'.htmlspecialchars($heardQrz, ENT_QUOTES, 'UTF-8').'" class="text-blue-400 hover:text-blue-300 underline">'.formatCallsignForDisplay($heard[1]).'</a></td>';
                                 } else {
-                                    if (defined("GDPR") && GDPR) {
-                                        echo "<td>".htmlspecialchars(str_replace("0","Ø",substr($heard[1],0,3)."***"), ENT_QUOTES, 'UTF-8')."</td>";
-                                    } else {
-                                        echo "<td>".htmlspecialchars(str_replace("0","Ø",$heard[1]), ENT_QUOTES, 'UTF-8')."</td>";
-                                    }
+                                    echo "<td>".formatCallsignForDisplay($heard[1])."</td>";
                                 }
-                                
                                 echo "<td>".htmlspecialchars($heard[2], ENT_QUOTES, 'UTF-8')."</td>";
-                                
-                                // Gateway callsign
-                                if (defined("GDPR") && GDPR) {
-                                    echo "<td>".htmlspecialchars(str_replace("0","Ø",substr($heard[3],0,3)."***"), ENT_QUOTES, 'UTF-8')."</td>";
-                                } else {
-                                    echo "<td>".htmlspecialchars(str_replace("0","Ø",$heard[3]), ENT_QUOTES, 'UTF-8')."</td>";
-                                }
-                                
+                                echo "<td>".formatCallsignForDisplay($heard[3])."</td>";
                                 echo "</tr>";
                             }
                         } else {
@@ -403,8 +385,22 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
     <script>
         // Update dashboard every 5 seconds for fully responsive, real-time updates
         let lastTxState = <?php echo $currentlyTXing !== null ? 'true' : 'false'; ?>;
-        let lastTxCallsign = <?php echo $currentlyTXing !== null ? '"' . addslashes($currentlyTXing['source']) . '"' : 'null'; ?>;
-        
+        let lastTxCallsign = <?php echo $currentlyTXing !== null ? json_encode(callsignForApi($currentlyTXing['source'])) : 'null'; ?>;
+        const refreshMs = <?php echo (int)round($refreshSeconds * 1000); ?>;
+        let refreshTimer = null;
+
+        function fmtDuration(sec) {
+            sec = Math.max(0, sec | 0);
+            return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+        }
+
+        function qrzHtml(qrz, display, linkClass) {
+            if (typeof qrz === 'string' && qrz.indexOf('https://qrz.com/db/') === 0) {
+                return '<a target="_blank" href="' + qrz + '" class="' + linkClass + '">' + display + '</a>';
+            }
+            return display;
+        }
+
         function updateDashboard() {
             fetch('api/dashboard_data.php')
                 .then(response => response.json())
@@ -414,50 +410,48 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
                         return;
                     }
                     
-                    // Update TX Status
                     updateTxStatus(data.tx_status);
                     
-                    // Update Gateway Count
                     const gatewayCountEl = document.getElementById('gateway-count');
                     if (gatewayCountEl) {
                         gatewayCountEl.textContent = data.gateway_count;
                     }
                     
-                    // Update Gateways Table
                     updateGatewaysTable(data.gateways);
-                    
-                    // Update Last Heard Table
                     updateLastHeardTable(data.last_heard);
                 })
                 .catch(error => {
                     console.error('Error fetching dashboard data:', error);
+                })
+                .finally(function() {
+                    scheduleUpdate();
                 });
+        }
+
+        function scheduleUpdate() {
+            if (document.hidden) {
+                return;
+            }
+            clearTimeout(refreshTimer);
+            refreshTimer = setTimeout(updateDashboard, refreshMs);
         }
         
         function updateTxStatus(txData) {
-            const txAlert = document.getElementById('tx-alert');
+            let txAlert = document.getElementById('tx-alert');
             
             if (txData && txData.is_transmitting) {
-                // Transmission is active
-                if (!lastTxState) {
-                    // New transmission started - show alert
-                    if (txAlert) {
-                        txAlert.style.display = 'block';
-                        txAlert.classList.add('animate-pulse');
-                    } else {
-                        // TX alert doesn't exist, create it dynamically
-                        createTxAlert(txData);
-                    }
-                } else {
-                    // Update existing TX display
-                    updateTxDisplay(txData);
+                if (!txAlert) {
+                    createTxAlert(txData);
+                    txAlert = document.getElementById('tx-alert');
                 }
+                if (txAlert) {
+                    txAlert.style.display = 'block';
+                }
+                updateTxDisplay(txData);
                 lastTxState = true;
                 lastTxCallsign = txData.source;
             } else {
-                // No transmission
                 if (lastTxState && txAlert) {
-                    // Transmission ended - hide alert
                     txAlert.style.display = 'none';
                 }
                 lastTxState = false;
@@ -473,7 +467,7 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
             if (!container || !statsGrid) return;
             
             const txAlertHTML = `
-                <div id="tx-alert" class="card-glossy p-6 mb-8 border-2 border-red-500/50 animate-pulse">
+                <div id="tx-alert" class="card-glossy p-6 mb-8 border-2 border-red-500/50">
                     <div class="flex items-center">
                         <div class="bg-red-500/30 p-4 rounded-xl mr-6">
                             <svg class="w-12 h-12 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -499,6 +493,7 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
                                     <p id="tx-gateway" class="text-2xl font-bold text-white mt-1"></p>
                                 </div>
                             </div>
+                            <p class="text-sm text-red-300 mt-4">On air <span class="tx-dur" data-sec="0" data-at="0">0:00</span></p>
                         </div>
                     </div>
                 </div>
@@ -511,21 +506,25 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
         function updateTxDisplay(data) {
             const callsignEl = document.getElementById('tx-callsign');
             if (callsignEl) {
-                if (data.qrz_link) {
-                    callsignEl.innerHTML = '<a target="_blank" href="' + data.qrz_link + '" class="text-blue-300 hover:text-blue-200 underline">' + data.source_display + '</a>';
-                } else {
-                    callsignEl.textContent = data.source_display;
-                }
+                callsignEl.innerHTML = qrzHtml(data.qrz_link, data.source_display, 'text-blue-300 hover:text-blue-200 underline');
             }
             
             const targetEl = document.getElementById('tx-target');
             if (targetEl) {
-                targetEl.textContent = data.target;
+                targetEl.innerHTML = data.target;
             }
             
             const gatewayEl = document.getElementById('tx-gateway');
             if (gatewayEl) {
-                gatewayEl.textContent = data.gateway_display;
+                gatewayEl.innerHTML = data.gateway_display;
+            }
+
+            const dur = document.querySelector('#tx-alert .tx-dur');
+            if (dur) {
+                const sec = parseInt(data.duration, 10) || 0;
+                dur.dataset.sec = String(sec);
+                dur.dataset.at = String(Date.now());
+                dur.textContent = fmtDuration(sec);
             }
         }
         
@@ -540,7 +539,7 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
             
             let html = '';
             gateways.forEach(gateway => {
-                html += '<tr>';
+                html += '<tr' + (gateway.on_air ? ' class="bg-red-500/10"' : '') + '>';
                 html += '<td>' + gateway.timestamp + '</td>';
                 html += '<td>' + gateway.callsign_display + '</td>';
                 html += '</tr>';
@@ -563,11 +562,7 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
                 html += '<td>' + heard.time + '</td>';
                 
                 // Callsign with optional QRZ link
-                if (heard.qrz_link) {
-                    html += '<td><a target="_blank" href="' + heard.qrz_link + '" class="text-blue-400 hover:text-blue-300 underline">' + heard.callsign_display + '</a></td>';
-                } else {
-                    html += '<td>' + heard.callsign_display + '</td>';
-                }
+                html += '<td>' + qrzHtml(heard.qrz_link, heard.callsign_display, 'text-blue-400 hover:text-blue-300 underline') + '</td>';
                 
                 html += '<td>' + heard.target + '</td>';
                 html += '<td>' + heard.gateway_display + '</td>';
@@ -576,8 +571,24 @@ $showSystemInfo = !defined("SHOW_SYSTEM_INFO") || SHOW_SYSTEM_INFO;
             tbody.innerHTML = html;
         }
         
-        // Start updating dashboard every 5 seconds for full real-time experience
-        setInterval(updateDashboard, 5000);
+        setInterval(function() {
+            document.querySelectorAll('.tx-dur').forEach(function(el) {
+                const base = parseInt(el.dataset.sec, 10) || 0;
+                const at = parseInt(el.dataset.at, 10) || Date.now();
+                el.textContent = fmtDuration(base + Math.floor((Date.now() - at) / 1000));
+            });
+        }, 1000);
+
+        document.addEventListener('visibilitychange', function() {
+            if (document.hidden) {
+                clearTimeout(refreshTimer);
+                return;
+            }
+            clearTimeout(refreshTimer);
+            updateDashboard();
+        });
+
+        scheduleUpdate();
     </script>
 </body>
 </html>

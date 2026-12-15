@@ -6,6 +6,11 @@
  * REMOVE THIS FILE AFTER SETUP IS COMPLETE!
  */
 
+// Keep values from an existing config so a later save does not drop them.
+if (is_readable("config/config.php")) {
+    include "config/config.php";
+}
+
 // Default configuration values
 if (!defined("P25REFLECTORLOGPATH")) define("P25REFLECTORLOGPATH", "/var/log/P25Reflector/");
 if (!defined("P25REFLECTORLOGPREFIX")) define("P25REFLECTORLOGPREFIX", "P25Reflector");
@@ -25,9 +30,89 @@ if (!defined("LAST_HEARD_FIRST")) define("LAST_HEARD_FIRST", "");
 if (!defined("SHOW_SYSTEM_INFO")) define("SHOW_SYSTEM_INFO", "1");
 if (!defined("DASHBOARD_NAME")) define("DASHBOARD_NAME", "P25 Reflector Dashboard");
 if (!defined("DASHBOARD_TAGLINE")) define("DASHBOARD_TAGLINE", "Modern Dashboard for Amateur Radio");
+if (!defined("LIVE_REFRESH_SECONDS")) define("LIVE_REFRESH_SECONDS", "2");
+if (!defined("LOG_TIMEZONE")) define("LOG_TIMEZONE", constant("TIMEZONE"));
 
 include "include/tools.php";
 include "include/functions.php"; // Include functions for getSupportedLogoFormats()
+
+function requestTimezone($key, $fallback) {
+    if (!isset($_GET[$key])) {
+        return $fallback;
+    }
+    $tz = (string)$_GET[$key];
+    return in_array($tz, timezone_identifiers_list(), true) ? $tz : $fallback;
+}
+
+/**
+ * Keep define() lines the wizard does not own (for example DISABLESETUPWARNING).
+ * Form fields are rewritten from the request, including when the operator clears them.
+ */
+function preservedDefines($generated) {
+    $src = isset($GLOBALS["setup_previous_config"]) ? $GLOBALS["setup_previous_config"] : "";
+    if ($src === "") {
+        return "";
+    }
+    $managed = array(
+        "DASHBOARD_NAME", "DASHBOARD_TAGLINE", "LOGO", "P25REFLECTORLOGPATH", "P25REFLECTORLOGPREFIX",
+        "P25REFLECTORINIPATH", "P25REFLECTORINIFILENAME", "P25REFLECTORPATH", "TIMEZONE", "LOG_TIMEZONE",
+        "REFRESHAFTER", "SHOWOLDMHEARD", "TEMPERATUREHIGHLEVEL", "SHOWPROGRESSBARS", "TEMPERATUREALERT",
+        "SHOWQRZ", "GDPR", "LAST_HEARD_FIRST", "SHOW_SYSTEM_INFO", "LIVE_REFRESH_SECONDS"
+    );
+    $len = strlen($src);
+    $extra = "";
+    $offset = 0;
+    while (preg_match('/define\s*\(/', $src, $m, PREG_OFFSET_CAPTURE, $offset)) {
+        $start = $m[0][1];
+        $name = "";
+        if (preg_match('/define\s*\(\s*[\'"]([A-Za-z0-9_]+)[\'"]/', $src, $nm, 0, $start)) {
+            $name = $nm[1];
+        }
+        $depth = 0;
+        $quote = "";
+        $end = null;
+        for ($i = $start; $i < $len; $i++) {
+            $ch = $src[$i];
+            if ($quote !== "") {
+                if ($ch === "\\" && $i + 1 < $len) {
+                    $i++;
+                    continue;
+                }
+                if ($ch === $quote) {
+                    $quote = "";
+                }
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") {
+                $quote = $ch;
+                continue;
+            }
+            if ($ch === "(") {
+                $depth++;
+            } elseif ($ch === ")") {
+                $depth--;
+                if ($depth === 0) {
+                    $end = $i;
+                    if ($i + 1 < $len && $src[$i + 1] === ";") {
+                        $end = $i + 1;
+                    }
+                    break;
+                }
+            }
+        }
+        if ($end === null || $name === "") {
+            break;
+        }
+        $owned = in_array($name, $managed, true)
+            || strpos($generated, 'define("'.$name.'"') !== false
+            || strpos($generated, "define('".$name."'") !== false;
+        if (!$owned) {
+            $extra .= substr($src, $start, $end - $start + 1) . "\n";
+        }
+        $offset = $end + 1;
+    }
+    return $extra;
+}
 
 function createConfigLines() { 
     $out ="";
@@ -81,6 +166,17 @@ function createConfigLines() {
             $out .= 'define("'.$cb.'", false);'."\n";
         }
     }
+
+    $logTz = requestTimezone("LOG_TIMEZONE", requestTimezone("TIMEZONE", "UTC"));
+    $out .= 'define("LOG_TIMEZONE", "'.addslashes($logTz).'");'."\n";
+
+    if (isset($_GET["LIVE_REFRESH_SECONDS"]) && $_GET["LIVE_REFRESH_SECONDS"] !== "") {
+        $refresh = filter_var($_GET["LIVE_REFRESH_SECONDS"], FILTER_VALIDATE_FLOAT);
+        if ($refresh !== false && $refresh >= 1) {
+            $out .= 'define("LIVE_REFRESH_SECONDS", '.$refresh.');'."\n";
+        }
+    }
+    $out .= preservedDefines($out);
     return $out;
 }
 ?>
@@ -115,17 +211,34 @@ function createConfigLines() {
                 </div>
             </div>
         </div>
+    </body></html>
     <?php
+                exit;
             }
         }
+        $GLOBALS["setup_previous_config"] = is_readable("config/config.php") ? file_get_contents("config/config.php") : "";
         $configfile = fopen("config/config.php", 'w');
+        if ($configfile === false) {
+    ?>
+        <div class="container mx-auto px-4 py-12">
+            <div class="max-w-2xl mx-auto">
+                <div class="bg-red-500/20 border border-red-500 rounded-xl p-6 mb-6">
+                    <span class="text-lg">Could not write config/config.php. Check that the web server user can write the config directory.</span>
+                </div>
+            </div>
+        </div>
+    </body></html>
+    <?php
+            exit;
+        }
+        $logTz = requestTimezone("LOG_TIMEZONE", requestTimezone("TIMEZONE", "UTC"));
         fwrite($configfile,"<?php\n");
         fwrite($configfile,"/**\n");
         fwrite($configfile," * P25Reflector-Dashboard2 Configuration\n");
         fwrite($configfile," * This is an auto-generated config file!\n");
         fwrite($configfile," * Be careful when manually editing this!\n");
         fwrite($configfile," */\n\n");
-        fwrite($configfile,"date_default_timezone_set('UTC');\n\n");
+        fwrite($configfile,"date_default_timezone_set('".addslashes($logTz)."');\n\n");
         fwrite($configfile, createConfigLines());
         fwrite($configfile,"?>\n");
         fclose($configfile);
@@ -253,7 +366,7 @@ function createConfigLines() {
                         </h2>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
-                                <label class="block text-sm font-semibold mb-2">Timezone</label>
+                                <label class="block text-sm font-semibold mb-2">Timezone shown on the dashboard</label>
                                 <select name="TIMEZONE" class="input-glossy w-full">
                                     <?php
                                     $timezones = timezone_identifiers_list();
@@ -266,10 +379,29 @@ function createConfigLines() {
                                 </select>
                             </div>
                             <div>
+                                <label class="block text-sm font-semibold mb-2">Log timestamp timezone</label>
+                                <select name="LOG_TIMEZONE" class="input-glossy w-full">
+                                    <?php
+                                    $current_log_tz = constant("LOG_TIMEZONE");
+                                    foreach($timezones as $tz) {
+                                        $selected = ($tz === $current_log_tz) ? 'selected' : '';
+                                        echo "<option value=\"".htmlspecialchars($tz, ENT_QUOTES, 'UTF-8')."\" $selected>".htmlspecialchars($tz, ENT_QUOTES, 'UTF-8')."</option>";
+                                    }
+                                    ?>
+                                </select>
+                                <p class="text-xs text-white/60 mt-1">The zone the reflector writes in its log. Match this to the reflector host clock.</p>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold mb-2">Live refresh (seconds)</label>
+                                <input type="number" name="LIVE_REFRESH_SECONDS" min="1" step="0.5" value="<?php echo htmlspecialchars((string)constant("LIVE_REFRESH_SECONDS"), ENT_QUOTES, 'UTF-8') ?>"
+                                       class="input-glossy w-full" placeholder="2" required>
+                                <p class="text-xs text-white/60 mt-1">How often the browser asks for a new snapshot. Minimum 1.</p>
+                            </div>
+                            <div>
                                 <label class="block text-sm font-semibold mb-2">Refresh Interval (unused)</label>
                                 <input type="number" name="REFRESHAFTER" value="<?php echo constant("REFRESHAFTER") ?>" 
                                        class="input-glossy w-full" placeholder="15" required>
-                                <p class="text-xs text-white/60 mt-1">Kept for compatibility. The dashboard polls every 5 seconds in JavaScript.</p>
+                                <p class="text-xs text-white/60 mt-1">Kept for compatibility. Live refresh is set above.</p>
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold mb-2">Historic Logs (unused)</label>

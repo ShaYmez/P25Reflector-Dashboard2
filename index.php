@@ -385,7 +385,6 @@ $txGateway = ($currentlyTXing !== null) ? $currentlyTXing['gateway'] : null;
     <script>
         // Update dashboard every 5 seconds for fully responsive, real-time updates
         let lastTxState = <?php echo $currentlyTXing !== null ? 'true' : 'false'; ?>;
-        let lastTxCallsign = <?php echo $currentlyTXing !== null ? json_encode(callsignForApi($currentlyTXing['source'])) : 'null'; ?>;
         const refreshMs = <?php echo (int)round($refreshSeconds * 1000); ?>;
         let refreshTimer = null;
 
@@ -449,13 +448,11 @@ $txGateway = ($currentlyTXing !== null) ? $currentlyTXing['gateway'] : null;
                 }
                 updateTxDisplay(txData);
                 lastTxState = true;
-                lastTxCallsign = txData.source;
             } else {
                 if (lastTxState && txAlert) {
                     txAlert.style.display = 'none';
                 }
                 lastTxState = false;
-                lastTxCallsign = null;
             }
         }
         

@@ -113,7 +113,7 @@ function getConfigItem($section, $key, $configs) {
  */
 function resolveReflectorLogFile($logDir, $logPrefix) {
     $logDir = rtrim($logDir, "/\\");
-    $dated = $logDir . "/" . $logPrefix . "-" . date("Y-m-d") . ".log";
+    $dated = $logDir . "/" . $logPrefix . "-" . (new DateTime('now', logTimeZone()))->format('Y-m-d') . ".log";
     if (is_readable($dated)) {
         return $dated;
     }

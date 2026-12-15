@@ -31,7 +31,8 @@ if (!defined("SHOW_SYSTEM_INFO")) define("SHOW_SYSTEM_INFO", "1");
 if (!defined("DASHBOARD_NAME")) define("DASHBOARD_NAME", "P25 Reflector Dashboard");
 if (!defined("DASHBOARD_TAGLINE")) define("DASHBOARD_TAGLINE", "Modern Dashboard for Amateur Radio");
 if (!defined("LIVE_REFRESH_SECONDS")) define("LIVE_REFRESH_SECONDS", "2");
-if (!defined("LOG_TIMEZONE")) define("LOG_TIMEZONE", constant("TIMEZONE"));
+// Older configs parsed the log as UTC even when TIMEZONE was only a display zone.
+if (!defined("LOG_TIMEZONE")) define("LOG_TIMEZONE", "UTC");
 
 include "include/tools.php";
 include "include/functions.php"; // Include functions for getSupportedLogoFormats()
@@ -167,7 +168,7 @@ function createConfigLines() {
         }
     }
 
-    $logTz = requestTimezone("LOG_TIMEZONE", requestTimezone("TIMEZONE", "UTC"));
+    $logTz = requestTimezone("LOG_TIMEZONE", "UTC");
     $out .= 'define("LOG_TIMEZONE", "'.addslashes($logTz).'");'."\n";
 
     if (isset($_GET["LIVE_REFRESH_SECONDS"]) && $_GET["LIVE_REFRESH_SECONDS"] !== "") {
@@ -231,7 +232,7 @@ function createConfigLines() {
     <?php
             exit;
         }
-        $logTz = requestTimezone("LOG_TIMEZONE", requestTimezone("TIMEZONE", "UTC"));
+        $logTz = requestTimezone("LOG_TIMEZONE", "UTC");
         fwrite($configfile,"<?php\n");
         fwrite($configfile,"/**\n");
         fwrite($configfile," * P25Reflector-Dashboard2 Configuration\n");

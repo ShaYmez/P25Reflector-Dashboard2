@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [2.0.4] - 2026-12-15
 
 ### Fixed
-- Log stamps are read in `LOG_TIMEZONE` (the reflector clock). `TIMEZONE` stays display-only. Configs that do not set `LOG_TIMEZONE` still read logs as UTC.
+- Log stamps and the dated log filename are read in `LOG_TIMEZONE` (the reflector clock). `TIMEZONE` stays display-only. Configs that do not set `LOG_TIMEZONE` still read logs as UTC, and re-running setup keeps that UTC log clock until the log timezone field is changed.
 - GDPR masking and QRZ links apply on the first paint as well as the live poll. JSON callsign fields are the masked form, and display strings are escaped before they are written into the page.
 - A bad timestamp in the log no longer takes the page down.
 - The last-heard table shows 20 rows on the first paint, matching the API.

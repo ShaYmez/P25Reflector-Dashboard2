@@ -52,7 +52,7 @@ function renderSeoHead($title, $description, $siteName) {
             'name' => 'Shane Daley, M0VUB',
             'url' => 'https://github.com/ShaYmez/P25Reflector-Dashboard2'
         )
-    ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     ?>
     <meta name="description" content="<?php echo $descE; ?>">
     <meta name="author" content="M0VUB Aka ShaYmez">

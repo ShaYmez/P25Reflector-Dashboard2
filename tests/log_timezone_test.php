@@ -16,6 +16,10 @@ if (logStampToUnix($local) !== $asUtc->getTimestamp()) {
     fwrite(STDERR, "FAIL: New York log stamp was read as UTC\n");
     exit(1);
 }
+if (logStampToUnix('2016-06-24 25:11:41') !== false) {
+    fwrite(STDERR, "FAIL: an impossible hour was accepted as a log stamp\n");
+    exit(1);
+}
 if (convertTimezone($local) !== $local) {
     fwrite(STDERR, "FAIL: display zone shifted a stamp that was already in TIMEZONE\n");
     exit(1);

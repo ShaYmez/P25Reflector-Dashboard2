@@ -37,6 +37,10 @@ if (!defined("LOG_TIMEZONE")) define("LOG_TIMEZONE", "UTC");
 include "include/tools.php";
 include "include/functions.php"; // Include functions for getSupportedLogoFormats()
 
+function setupValue($name) {
+    return htmlspecialchars((string)constant($name), ENT_QUOTES, 'UTF-8');
+}
+
 function requestTimezone($key, $fallback) {
     if (!isset($_GET[$key])) {
         return $fallback;
@@ -290,17 +294,17 @@ function createConfigLines() {
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
                                 <label class="block text-sm font-semibold mb-2">Dashboard Name</label>
-                                <input type="text" name="DASHBOARD_NAME" value="<?php echo constant("DASHBOARD_NAME") ?>" 
+                                <input type="text" name="DASHBOARD_NAME" value="<?php echo setupValue("DASHBOARD_NAME") ?>" 
                                        class="input-glossy w-full" placeholder="P25 Reflector Dashboard" required>
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold mb-2">Dashboard Tagline</label>
-                                <input type="text" name="DASHBOARD_TAGLINE" value="<?php echo constant("DASHBOARD_TAGLINE") ?>" 
+                                <input type="text" name="DASHBOARD_TAGLINE" value="<?php echo setupValue("DASHBOARD_TAGLINE") ?>" 
                                        class="input-glossy w-full" placeholder="Modern Dashboard for Amateur Radio">
                             </div>
                             <div class="md:col-span-2">
                                 <label class="block text-sm font-semibold mb-2">Logo URL or Local Path (optional)</label>
-                                <input type="text" name="LOGO" value="<?php echo constant("LOGO") ?>" 
+                                <input type="text" name="LOGO" value="<?php echo setupValue("LOGO") ?>" 
                                        class="input-glossy w-full" placeholder="https://example.com/logo.png or img/logo.png">
                                 <p class="text-sm text-white/60 mt-2">
                                     <strong>Option 1:</strong> Enter a full URL (e.g., https://example.com/logo.png)<br>
@@ -330,27 +334,27 @@ function createConfigLines() {
                         <div class="space-y-6">
                             <div>
                                 <label class="block text-sm font-semibold mb-2">Path to P25Reflector Log Files</label>
-                                <input type="text" name="P25REFLECTORLOGPATH" value="<?php echo constant("P25REFLECTORLOGPATH") ?>" 
+                                <input type="text" name="P25REFLECTORLOGPATH" value="<?php echo setupValue("P25REFLECTORLOGPATH") ?>" 
                                        class="input-glossy w-full" placeholder="/var/log/P25Reflector/" required>
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold mb-2">Log File Prefix</label>
-                                <input type="text" name="P25REFLECTORLOGPREFIX" value="<?php echo constant("P25REFLECTORLOGPREFIX") ?>" 
+                                <input type="text" name="P25REFLECTORLOGPREFIX" value="<?php echo setupValue("P25REFLECTORLOGPREFIX") ?>" 
                                        class="input-glossy w-full" placeholder="P25Reflector" required>
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold mb-2">Path to P25Reflector.ini</label>
-                                <input type="text" name="P25REFLECTORINIPATH" value="<?php echo constant("P25REFLECTORINIPATH") ?>" 
+                                <input type="text" name="P25REFLECTORINIPATH" value="<?php echo setupValue("P25REFLECTORINIPATH") ?>" 
                                        class="input-glossy w-full" placeholder="/etc/" required>
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold mb-2">P25Reflector.ini Filename</label>
-                                <input type="text" name="P25REFLECTORINIFILENAME" value="<?php echo constant("P25REFLECTORINIFILENAME") ?>" 
+                                <input type="text" name="P25REFLECTORINIFILENAME" value="<?php echo setupValue("P25REFLECTORINIFILENAME") ?>" 
                                        class="input-glossy w-full" placeholder="P25Reflector.ini" required>
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold mb-2">Path to P25Reflector Executable</label>
-                                <input type="text" name="P25REFLECTORPATH" value="<?php echo constant("P25REFLECTORPATH") ?>" 
+                                <input type="text" name="P25REFLECTORPATH" value="<?php echo setupValue("P25REFLECTORPATH") ?>" 
                                        class="input-glossy w-full" placeholder="/usr/local/bin/" required>
                             </div>
                         </div>
@@ -399,19 +403,19 @@ function createConfigLines() {
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold mb-2">Refresh Interval (unused)</label>
-                                <input type="number" name="REFRESHAFTER" value="<?php echo constant("REFRESHAFTER") ?>" 
+                                <input type="number" name="REFRESHAFTER" value="<?php echo setupValue("REFRESHAFTER") ?>" 
                                        class="input-glossy w-full" placeholder="15" required>
                                 <p class="text-xs text-white/60 mt-1">Kept for compatibility. Live refresh is set above.</p>
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold mb-2">Historic Logs (unused)</label>
-                                <input type="number" name="SHOWOLDMHEARD" value="<?php echo constant("SHOWOLDMHEARD") ?>" 
+                                <input type="number" name="SHOWOLDMHEARD" value="<?php echo setupValue("SHOWOLDMHEARD") ?>" 
                                        class="input-glossy w-full" placeholder="7" required>
                                 <p class="text-xs text-white/60 mt-1">Kept for compatibility. Only today's log is read.</p>
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold mb-2">Temperature Warning Level (°C)</label>
-                                <input type="number" name="TEMPERATUREHIGHLEVEL" value="<?php echo constant("TEMPERATUREHIGHLEVEL") ?>" 
+                                <input type="number" name="TEMPERATUREHIGHLEVEL" value="<?php echo setupValue("TEMPERATUREHIGHLEVEL") ?>" 
                                        class="input-glossy w-full" placeholder="60" required>
                             </div>
                         </div>

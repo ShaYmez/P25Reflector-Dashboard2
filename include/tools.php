@@ -98,7 +98,7 @@ function logStampToUnix($timestamp) {
         return false;
     }
     $date = DateTime::createFromFormat('!Y-m-d H:i:s', $timestamp, logTimeZone());
-    if ($date === false) {
+    if ($date === false || $date->format('Y-m-d H:i:s') !== $timestamp) {
         return false;
     }
     return $date->getTimestamp();

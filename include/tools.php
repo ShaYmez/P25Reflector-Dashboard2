@@ -75,9 +75,50 @@ function checkSetup() {
    error_reporting($el);
 }
 
+/**
+ * Zone of the timestamps written in the reflector log.
+ * LOG_TIMEZONE when set. Otherwise UTC, which is how these dashboards read logs before 2.0.4.
+ */
+function logTimeZone() {
+    $name = 'UTC';
+    if (defined('LOG_TIMEZONE') && is_string(LOG_TIMEZONE) && LOG_TIMEZONE !== '') {
+        $name = LOG_TIMEZONE;
+    }
+    try {
+        return new DateTimeZone($name);
+    } catch (Exception $e) {
+        return new DateTimeZone('UTC');
+    }
+}
+
+/** Unix time for a "Y-m-d H:i:s" log stamp, or false when the stamp is not usable. */
+function logStampToUnix($timestamp) {
+    $timestamp = trim((string)$timestamp);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $timestamp)) {
+        return false;
+    }
+    $date = DateTime::createFromFormat('!Y-m-d H:i:s', $timestamp, logTimeZone());
+    if ($date === false || $date->format('Y-m-d H:i:s') !== $timestamp) {
+        return false;
+    }
+    return $date->getTimestamp();
+}
+
 function convertTimezone($timestamp) {
-   $date = new DateTime($timestamp);
-   $date->setTimezone(new DateTimeZone(TIMEZONE));   
-   return $date->format('Y-m-d H:i:s');
+    $unix = logStampToUnix($timestamp);
+    if ($unix === false) {
+        return '';
+    }
+    $date = new DateTime('@' . $unix);
+    $display = 'UTC';
+    if (defined('TIMEZONE') && is_string(TIMEZONE) && TIMEZONE !== '') {
+        $display = TIMEZONE;
+    }
+    try {
+        $date->setTimezone(new DateTimeZone($display));
+    } catch (Exception $e) {
+        $date->setTimezone(new DateTimeZone('UTC'));
+    }
+    return $date->format('Y-m-d H:i:s');
 }
 ?>

@@ -113,7 +113,7 @@ function getConfigItem($section, $key, $configs) {
  */
 function resolveReflectorLogFile($logDir, $logPrefix) {
     $logDir = rtrim($logDir, "/\\");
-    $dated = $logDir . "/" . $logPrefix . "-" . date("Y-m-d") . ".log";
+    $dated = $logDir . "/" . $logPrefix . "-" . (new DateTime('now', logTimeZone()))->format('Y-m-d') . ".log";
     if (is_readable($dated)) {
         return $dated;
     }
@@ -228,7 +228,11 @@ function getHeardList($logLines) {
             
             $duration = "transmitting";
             $timestamp = substr($logLine, 3, 19);
-            $dttimestamp = new DateTime($timestamp);
+            try {
+                $dttimestamp = new DateTime($timestamp, logTimeZone());
+            } catch (Exception $e) {
+                continue;
+            }
             if ($dttxend !== "") {
                 $duration = $dttimestamp->diff($dttxend)->format("%s");
             }
@@ -262,13 +266,22 @@ function getHeardList($logLines) {
         // Track transmission end times for duration calculation
         if(isTransmissionEndLine($logLine)) {
             $txend = substr($logLine, 3, 19);
-            $dttxend = new DateTime($txend);
+            try {
+                $dttxend = new DateTime($txend, logTimeZone());
+            } catch (Exception $e) {
+                $dttxend = "";
+            }
         }
     }
     return $heardList;
 }
 
-function getCurrentlyTXing($logLines) {
+function getCurrentlyTXing($logLines, $now = null) {
+    if ($now === null) {
+        $now = time();
+    } else {
+        $now = (int)$now;
+    }
     // Get the most recent transmission from the log
     // A station is considered "TXing" if:
     // 1. They have transmitted within the last 180 seconds
@@ -282,6 +295,7 @@ function getCurrentlyTXing($logLines) {
     $currentGateway = null;
     $mostRecentTXIndex = -1;
     $mostRecentTXTime = null;
+    $mostRecentTXStamp = null;
     
     for ($i = count($logLines) - 1; $i >= 0; $i--) {
         $logLine = $logLines[$i];
@@ -315,16 +329,19 @@ function getCurrentlyTXing($logLines) {
                     
                     // Only process if callsign is valid length
                     if (strlen($callsign) < MAX_CALLSIGN_LENGTH && strlen($callsign) > 0) {
-                        // Parse timestamp and check if it's recent
-                        $txTime = new DateTime($timestamp, new DateTimeZone('UTC'));
-                        $now = new DateTime('now', new DateTimeZone('UTC'));
-                        $diff = $now->getTimestamp() - $txTime->getTimestamp();
+                        // Parse timestamp and check if it's recent. The window is from this latest data line.
+                        $txUnix = logStampToUnix($timestamp);
+                        if ($txUnix === false) {
+                            continue;
+                        }
+                        $diff = $now - $txUnix;
                         
-                        // Check if transmission is within timeout window
-                        if ($diff >= 0 && $diff <= $txTimeout) {
+                        // The window is this latest line. Allow a small clock skew so a stamp a few seconds ahead still counts.
+                        if ($diff >= -30 && $diff <= $txTimeout) {
                             // Found most recent transmission data - record details
                             $mostRecentTXIndex = $i;
-                            $mostRecentTXTime = $txTime;
+                            $mostRecentTXTime = $txUnix;
+                            $mostRecentTXStamp = $timestamp;
                             $currentCallsign = $callsign;
                             
                             // Extract gateway
@@ -363,7 +380,8 @@ function getCurrentlyTXing($logLines) {
     
     // Now find when this callsign started transmitting to calculate accurate duration
     // Go backwards from the most recent TX to find the first TX data from this callsign
-    $transmissionStartTime = $mostRecentTXTime;
+    $transmissionStartUnix = $mostRecentTXTime;
+    $transmissionStartStamp = $mostRecentTXStamp;
     
     for ($i = $mostRecentTXIndex - 1; $i >= 0; $i--) {
         $logLine = $logLines[$i];
@@ -394,7 +412,11 @@ function getCurrentlyTXing($logLines) {
                     if ($callsign === $currentCallsign) {
                         // Same callsign - this is part of the same transmission
                         $timestamp = substr($logLine, 3, 19);
-                        $transmissionStartTime = new DateTime($timestamp, new DateTimeZone('UTC'));
+                        $startUnix = logStampToUnix($timestamp);
+                        if ($startUnix !== false) {
+                            $transmissionStartUnix = $startUnix;
+                            $transmissionStartStamp = $timestamp;
+                        }
                     } else {
                         // Different callsign - the current transmission started after this
                         break;
@@ -404,13 +426,12 @@ function getCurrentlyTXing($logLines) {
         }
     }
     
-    // Calculate duration from the start of the transmission
-    $now = new DateTime('now', new DateTimeZone('UTC'));
-    $duration = $now->getTimestamp() - $transmissionStartTime->getTimestamp();
+    // Duration is still from the start of the transmission. The 180 second window is from the latest line.
+    $duration = max(0, $now - $transmissionStartUnix);
     
     // Return the active transmission info with accurate duration
     $mostRecentTX = array(
-        'timestamp' => convertTimezone($transmissionStartTime->format('Y-m-d H:i:s')),
+        'timestamp' => convertTimezone($transmissionStartStamp),
         'source' => $currentCallsign,
         'target' => $currentTarget,
         'gateway' => $currentGateway,
@@ -501,6 +522,86 @@ function getLogoFormatsDisplay() {
     }, $formats);
     // Remove duplicates (jpg and jpeg both shown as JPEG)
     return implode(', ', array_unique($displayFormats));
+}
+
+/** Callsign stored in JSON. Masked while GDPR is on. */
+function callsignForApi($callsign) {
+    $c = (string)$callsign;
+    if (defined("GDPR") && GDPR) {
+        return substr($c, 0, 3) . "***";
+    }
+    return $c;
+}
+
+/** Undo one HTML encode from an older setup save, then the page escapes for output. */
+function plainConfigText($value) {
+    return html_entity_decode((string)$value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+}
+
+/** Escaped callsign for HTML, including the slashed-zero form. */
+function formatCallsignForDisplay($callsign) {
+    return htmlspecialchars(str_replace("0", "Ø", callsignForApi($callsign)), ENT_QUOTES, 'UTF-8');
+}
+
+/** QRZ URL, or null while GDPR is on or QRZ links are disabled. */
+function getQrzLink($callsign) {
+    if (defined("SHOWQRZ") && SHOWQRZ && !(defined("GDPR") && GDPR)
+        && $callsign !== "??????????" && !is_numeric($callsign)) {
+        return 'https://qrz.com/db/' . rawurlencode($callsign);
+    }
+    return null;
+}
+
+function formatDuration($seconds) {
+    $seconds = max(0, (int)$seconds);
+    return intdiv($seconds, 60) . ':' . str_pad((string)($seconds % 60), 2, '0', STR_PAD_LEFT);
+}
+
+/** True when this linked gateway is carrying the current transmission. */
+function gatewayIsOnAir($callsign, $txGateway) {
+    return $txGateway !== null && $txGateway !== '' && (string)$callsign === (string)$txGateway;
+}
+
+function txStatusPayload($currentlyTXing) {
+    if ($currentlyTXing === null) {
+        return null;
+    }
+    $status = array(
+        'is_transmitting' => true,
+        'timestamp' => htmlspecialchars($currentlyTXing['timestamp'], ENT_QUOTES, 'UTF-8'),
+        'source' => callsignForApi($currentlyTXing['source']),
+        'target' => htmlspecialchars($currentlyTXing['target'], ENT_QUOTES, 'UTF-8'),
+        'gateway' => callsignForApi($currentlyTXing['gateway']),
+        'duration' => (int)$currentlyTXing['duration'],
+        'source_display' => formatCallsignForDisplay($currentlyTXing['source']),
+        'gateway_display' => formatCallsignForDisplay($currentlyTXing['gateway'])
+    );
+    $qrz = getQrzLink($currentlyTXing['source']);
+    if ($qrz !== null) {
+        $status['qrz_link'] = $qrz;
+    }
+    return $status;
+}
+
+function gatewayPayload($gateway, $txGateway) {
+    $onAir = gatewayIsOnAir($gateway['callsign'], $txGateway);
+    return array(
+        'timestamp' => htmlspecialchars(convertTimezone($gateway['timestamp']), ENT_QUOTES, 'UTF-8'),
+        'callsign' => callsignForApi($gateway['callsign']),
+        'callsign_display' => linkedCallsignDisplay($gateway['callsign'], $onAir),
+        'on_air' => $onAir
+    );
+}
+
+/** Escaped callsign plus the ON AIR mark. The badge HTML is static. */
+function linkedCallsignDisplay($callsign, $onAir) {
+    $html = formatCallsignForDisplay($callsign);
+    if ($onAir) {
+        $html = '<span class="inline-block w-2 h-2 bg-red-500 rounded-full mr-2 animate-pulse"></span>'
+            . $html
+            . ' <span class="ml-2 px-2 py-0.5 rounded bg-red-500/20 text-red-300 text-xs">ON AIR</span>';
+    }
+    return $html;
 }
 
 /**

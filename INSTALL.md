@@ -183,9 +183,13 @@ sudo git config --global --add safe.directory /var/www/html/P25Reflector-Dashboa
 
 ## Layout options (`config/config.php`)
 
-Live tables refresh every 5 seconds in the browser (`REFRESHAFTER` is unused).
+Live tables refresh every `LIVE_REFRESH_SECONDS` seconds (default 2, minimum 1). Polling pauses while the tab is hidden. `REFRESHAFTER` is unused.
+
+`LOG_TIMEZONE` is the clock the reflector writes in its log. `TIMEZONE` is only how those stamps are shown. A config that does not define `LOG_TIMEZONE` still reads logs as UTC.
 
 ```php
+define("LOG_TIMEZONE", "UTC");
+define("LIVE_REFRESH_SECONDS", 2);
 define("LAST_HEARD_FIRST", true);   // last heard above linked list
 define("SHOW_SYSTEM_INFO", false);  // hide uptime / load panel
 ```
